@@ -8,6 +8,11 @@
 #include "erpc_uart_zephyr_transport.hpp"
 #include <zephyr/kernel.h>
 #include <zephyr/sys/ring_buffer.h>
+#if __has_include(<zephyr/version.h>)
+#include <zephyr/version.h>
+#else
+#include <version.h>
+#endif
 #include <cstdio>
 
 using namespace erpc;
@@ -68,12 +73,15 @@ static void TransferCallback(const struct device *dev, void *user_data)
     uint32_t rx_size;
     uint32_t tx_size;
     uint8_t *data;
-    int err;
 
+#if (ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0))
+    uart_irq_update(dev);
+#else
     if (!uart_irq_update(dev))
     {
         return;
     }
+#endif
 
     if (uart_irq_rx_ready(dev))
     {
@@ -84,7 +92,11 @@ static void TransferCallback(const struct device *dev, void *user_data)
                 /* Error - receive buffer is full */
             }
 
+#if (ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0))
+            size = ring_buf_put_ptr(&uart_receive_buf, &data, 0);
+#else
             size = ring_buf_put_claim(&uart_receive_buf, &data, UART_BUFFER_SIZE);
+#endif
 
             /* read until FIFO empty */
             rx_size = uart_fifo_read(dev, data, size);
@@ -93,11 +105,14 @@ static void TransferCallback(const struct device *dev, void *user_data)
                 /* Error */
             }
 
-            err = ring_buf_put_finish(&uart_receive_buf, rx_size);
-            if (err != 0)
+#if (ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0))
+            ring_buf_commit(&uart_receive_buf, rx_size);
+#else
+            if (ring_buf_put_finish(&uart_receive_buf, rx_size) != 0)
             {
                 /* This shouldn't happen unless rx_size > size */
             }
+#endif
 
         } while (rx_size == size);
 
@@ -111,7 +126,11 @@ static void TransferCallback(const struct device *dev, void *user_data)
     if (uart_irq_tx_ready(dev) && ring_buf_size_get(&uart_send_buf) > 0)
     {
         /* read one byte from queue */
+#if (ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0))
+        size = ring_buf_get_ptr(&uart_send_buf, &data, 0);
+#else
         size = ring_buf_get_claim(&uart_send_buf, &data, UART_BUFFER_SIZE);
+#endif
 
         /* send it thought UART */
         tx_size = uart_fifo_fill(dev, data, size);
@@ -120,11 +139,14 @@ static void TransferCallback(const struct device *dev, void *user_data)
             /* Error */
         }
 
-        err = ring_buf_get_finish(&uart_send_buf, tx_size);
-        if (err != 0)
+#if (ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0))
+        ring_buf_consume(&uart_send_buf, tx_size);
+#else
+        if (ring_buf_get_finish(&uart_send_buf, tx_size) != 0)
         {
             /* bytes_send exceeds amount of valid data in a ring buffer. */
         }
+#endif
 
         if (ring_buf_size_get(&uart_send_buf) == 0)
         {
