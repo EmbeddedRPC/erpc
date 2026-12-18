@@ -172,8 +172,7 @@ menu "Transport Layer"
 
 config ERPC_TRANSPORT_UART
 	bool "Enable eRPC UART transport"
-	depends on SERIAL
-	select RING_BUFFER
+	select SERIAL
 	select UART_INTERRUPT_DRIVEN
 	help
 	  When enabled, eRPC will include UART transport layer.
@@ -188,7 +187,6 @@ config ERPC_TRANSPORT_TCP
 config ERPC_TRANSPORT_MBOX
 	bool "Enable eRPC Zephyr MBOX transport"
 	depends on MBOX
-	select RING_BUFFER
 	help
 	  When enabled, eRPC will include Zephyr MBOX transport layer.
 
